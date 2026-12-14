@@ -14,7 +14,7 @@ if [ ! -d "$DEST/.git" ]; then
   git clone "ssh://aur@aur.archlinux.org/$PKG.git" "$DEST"
 fi
 git -C "$DEST" pull --ff-only 2>/dev/null || true
-cp "$SRC"/{PKGBUILD,.SRCINFO,*.patch,*.conf,*.install,vivobook-fingerprint-setup} "$DEST/"
+cp "$SRC"/{PKGBUILD,.SRCINFO,*.patch,*.conf,*.install,pam-config} "$DEST/"
 # use the same (private no-reply) identity as this GitHub repo
 git -C "$DEST" config user.name  "$(git -C "$ROOT" config user.name)"
 git -C "$DEST" config user.email "$(git -C "$ROOT" config user.email)"
