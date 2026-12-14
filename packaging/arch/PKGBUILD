@@ -1,0 +1,39 @@
+# libfprint (SIGFM fork) with fixes for ELAN eFSA80SC SPI sensors (ELAN7001 + touchpad 04F3:3128),
+# e.g. ASUS VivoBook X413EA/X421EAY. See README.md in the repository root.
+pkgname=libfprint-elan-efsa80sc
+_commit=07306bbc9256942595e31fb0f407b364ffa24d07   # goodix-fp-linux-dev/libfprint (sigfm branch)
+pkgver=1.94.5.efsa80sc1
+pkgrel=1
+pkgdesc="libfprint with SIGFM matching and press-mode support for ELAN eFSA80SC SPI fingerprint sensors"
+arch=(x86_64)
+url="https://github.com/goodix-fp-linux-dev/libfprint"
+license=(LGPL-2.1-or-later)
+depends=(glib2 libgusb libgudev pixman nss opencv cairo gcc-libs)
+makedepends=(git meson gobject-introspection glib2-devel doctest)
+provides=(libfprint "libfprint-2.so=2-64")
+conflicts=(libfprint)
+backup=()
+source=("libfprint::git+https://github.com/goodix-fp-linux-dev/libfprint.git#commit=${_commit}"
+        "0001-elanspi-efsa80sc-press-mode-calibration-and-sigfm-fixes.patch"
+        "spidev-elanspi.conf")
+sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+prepare() {
+  cd libfprint
+  patch -Np1 -i ../0001-elanspi-efsa80sc-press-mode-calibration-and-sigfm-fixes.patch
+}
+
+build() {
+  arch-meson libfprint build -Ddoc=false -Dgtk-examples=false
+  meson compile -C build
+}
+
+check() {
+  build/libfprint/sigfm/sigfm-tests
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  # an image of this sensor is ~16 KiB, larger than spidev's default 4 KiB buffer
+  install -Dm644 spidev-elanspi.conf "$pkgdir/usr/lib/modprobe.d/spidev-elanspi.conf"
+}

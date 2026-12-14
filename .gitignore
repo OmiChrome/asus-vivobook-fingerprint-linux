@@ -1,0 +1,8 @@
+work/
+*.pkg.tar.*
+*.log
+*.pgm
+*.png
+packaging/arch/src/
+packaging/arch/pkg/
+packaging/arch/libfprint/
