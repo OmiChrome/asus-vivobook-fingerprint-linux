@@ -29,26 +29,34 @@ cd asus-vivobook-fingerprint-linux
 ./setup.sh
 ```
 
-The setup asks one question (touch-to-login: yes/no), then has you press your finger on
-the sensor 30 times. Move it a little each time. Then reboot.
+The setup turns on fingerprint login for every account on the laptop. Then it
+records your fingers: all 8 (no thumbs), 30 presses each, moving the finger a
+little each time. You can stop after any finger and continue later.
+
+**Other people on the laptop:** each person logs in to their own account and runs
+`vivobook-fingerprint-setup` to add their own fingers. They don't need admin rights.
 
 ## What you get
 
-- **Start the laptop and touch the sensor**: you're on your desktop. The laptop logs in
-  by itself and locks the screen straight away; your finger unlocks it. No typing, no Enter.
-- **Lock screen, `sudo`, admin pop-ups**: touch the sensor.
-- **Your password still works everywhere.**
+- **Login screen:** leave the password empty, press Enter, then touch the sensor.
+  Or type your password as usual.
+- **Lock screen, `sudo`, admin pop-ups:** just touch the sensor.
+- Any enrolled finger works. Passwords keep working everywhere.
 - If a touch isn't recognised, just press again.
-
-KWallet (saved browser and app passwords) stays locked until you type your password once,
-because a fingerprint can't unlock it.
 
 ## Commands
 
 | | |
 |---|---|
-| Enroll your finger again | `vivobook-fingerprint-setup --enroll` |
+| Add or redo your fingers | `vivobook-fingerprint-setup --enroll` |
+| Only some fingers | `vivobook-fingerprint-setup --enroll --fingers "right-index left-index"` |
+| Optional: log in at boot with only a touch* | `vivobook-fingerprint-setup --touch-login` |
+| Turn that off | `vivobook-fingerprint-setup --no-touch-login` |
 | Remove everything | `vivobook-fingerprint-setup --uninstall` |
+
+\* The login screen can't read fingerprints itself. With this option the laptop logs
+in automatically and locks the screen at once, and a touch unlocks it. KWallet then
+stays locked until you type your password.
 
 ## Other laptops
 

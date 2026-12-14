@@ -19,10 +19,10 @@ source=("libfprint::git+https://github.com/goodix-fp-linux-dev/libfprint.git#com
         "0001-elanspi-efsa80sc-press-mode-calibration-and-sigfm-fixes.patch"
         "spidev-elanspi.conf"
         "vivobook-fingerprint-setup")
-sha256sums=('SKIP'
+sha256sums=('322f140e938911f6d7bcfb4eab8cc025dad682e4c467561aac6bf678b3325e6f'
             '826beb5000454e47bba2bd88a8a7f5c104d17b3935bdb184348a9231f2f38440'
             '5d6e876bf2a18ced08beafb8652b6269ab4619ddac43ad0bb2be41bbbac04f54'
-            '008351dbb52b90a3a46d54ed8bfae47b19f4a99916c3fe38452a3459a7dd7d96')
+            '039c00aba1ebc7ceac1a48f3c35f54b307fa39af10f437df8752d90c4b9f1f11')
 
 prepare() {
   cd libfprint
