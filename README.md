@@ -12,51 +12,40 @@ ls /sys/bus/hid/devices/ | grep -i 04F3:3128
 
 ## Install
 
-Arch-based systems (Arch, CachyOS, EndeavourOS, Manjaro) with KDE Plasma.
-
-**From the AUR:**
+Arch-based systems (Arch, CachyOS, EndeavourOS, Manjaro).
 
 ```bash
 paru -S asus-vivobook-fingerprint
-vivobook-fingerprint-setup
 ```
 
-**Or from this repo:**
+Or without the AUR, from this repo:
 
 ```bash
-git clone https://github.com/OmiChrome/asus-vivobook-fingerprint-linux
-cd asus-vivobook-fingerprint-linux
-./setup.sh
+git clone https://github.com/OmiChrome/asus-vivobook-fingerprint-linux && cd asus-vivobook-fingerprint-linux && ./setup.sh
 ```
 
-The setup turns on fingerprint login for every account on the laptop. Then it
-records your fingers: all 8 (no thumbs), 30 presses each, moving the finger a
-little each time. You can stop after any finger and continue later.
+## Add your fingers
 
-**Other people on the laptop:** each person logs in to their own account and runs
-`vivobook-fingerprint-setup` to add their own fingers. They don't need admin rights.
+**System Settings → Users → (your account) → Configure Fingerprint Authentication.**
+Add as many fingers as you like. Each one takes 20 presses: press flat, hold about 1 second,
+lift, and shift the finger a little each time. Every user adds their own fingers in
+their own account. Without KDE, run `fprintd-enroll -f right-index-finger` instead.
 
 ## What you get
 
-- **Login screen:** leave the password empty, press Enter, then touch the sensor.
-  Or type your password as usual.
-- **Lock screen, `sudo`, admin pop-ups:** just touch the sensor.
-- Any enrolled finger works. Passwords keep working everywhere.
+Set up automatically by the package, for every user:
+
+- **Lock screen, `sudo`, admin pop-ups:** touch the sensor.
+- **Login screen** (Plasma Login Manager or SDDM): leave the password empty, press
+  Enter, then touch. Typing the password works as usual.
+- Passwords keep working everywhere. Users without fingerprints notice no change.
 - If a touch isn't recognised, just press again.
 
-## Commands
+Removing the package (`sudo pacman -S libfprint`) undoes all of this.
 
-| | |
-|---|---|
-| Add or redo your fingers | `vivobook-fingerprint-setup --enroll` |
-| Only some fingers | `vivobook-fingerprint-setup --enroll --fingers "right-index left-index"` |
-| Optional: log in at boot with only a touch* | `vivobook-fingerprint-setup --touch-login` |
-| Turn that off | `vivobook-fingerprint-setup --no-touch-login` |
-| Remove everything | `vivobook-fingerprint-setup --uninstall` |
-
-\* The login screen can't read fingerprints itself. With this option the laptop logs
-in automatically and locks the screen at once, and a touch unlocks it. KWallet then
-stays locked until you type your password.
+**Optional, touch-to-login at boot:** run `./scripts/touch-login.sh on`. The laptop then
+logs in by itself and locks the screen at once, and a touch unlocks it. KWallet stays
+locked until you type your password. Turn it off with `./scripts/touch-login.sh off`.
 
 ## Other laptops
 
@@ -90,11 +79,13 @@ SIGFM matcher, plus [one patch](packaging/arch/0001-elanspi-efsa80sc-press-mode-
 - **Press mode**: one touch is one sample. The sensor is an 80×80 square, too small for swipes.
 - Recalibrates if a finger was on the sensor during calibration (enrollment used to freeze).
 - Picks the frame where the finger covers the most of the sensor.
-- Matcher fixes: sorting bug, sub-pixel points, contrast equalisation, 30 enrollment samples.
+- Matcher fixes: sorting bug, sub-pixel points, matching tuned on 8 fingers × 2 people,
+  20 samples per finger, and "press" reported to KDE's enrollment dialog.
 
-Measured on recorded presses: 16 of 22 genuine touches matched on the first try, and
-0 of 22 touches by another finger matched. `scripts/` and `tools/` hold the test scripts
-used to measure this.
+Measured on 416 recorded touches (8 fingers + thumbs, 2 people), with natural
+everyday touches: 73% / 58% recognised on the first touch and about 97% within
+three. No touch of the other person was ever accepted: their best score was 23,
+and the threshold is 40. The test scripts are in `scripts/` and `tools/`.
 
 ## Credits and license
 

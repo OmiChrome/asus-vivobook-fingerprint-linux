@@ -4,9 +4,9 @@
 # libfprint (SIGFM fork) + fixes. Source: https://github.com/OmiChrome/asus-vivobook-fingerprint-linux
 pkgname=asus-vivobook-fingerprint
 _commit=07306bbc9256942595e31fb0f407b364ffa24d07   # goodix-fp-linux-dev/libfprint (sigfm branch)
-pkgver=1.94.5.efsa80sc2
+pkgver=1.94.5.efsa80sc3
 pkgrel=1
-pkgdesc="Fingerprint login for ASUS VivoBook (ELAN7001 SPI reader, touchpad 04F3:3128): patched libfprint + setup tool"
+pkgdesc="Fingerprint login for ASUS VivoBook (ELAN7001 SPI reader, touchpad 04F3:3128): patched libfprint, works with KDE fingerprint settings"
 arch=(x86_64)
 url="https://github.com/OmiChrome/asus-vivobook-fingerprint-linux"
 license=(LGPL-2.1-or-later)
@@ -18,11 +18,11 @@ install=asus-vivobook-fingerprint.install
 source=("libfprint::git+https://github.com/goodix-fp-linux-dev/libfprint.git#commit=${_commit}"
         "0001-elanspi-efsa80sc-press-mode-calibration-and-sigfm-fixes.patch"
         "spidev-elanspi.conf"
-        "vivobook-fingerprint-setup")
+        "pam-config")
 sha256sums=('322f140e938911f6d7bcfb4eab8cc025dad682e4c467561aac6bf678b3325e6f'
-            '826beb5000454e47bba2bd88a8a7f5c104d17b3935bdb184348a9231f2f38440'
+            'fbb8ff5f37482b1a06f6a306503635f261cb496ff479884c618903d7e4824c72'
             '5d6e876bf2a18ced08beafb8652b6269ab4619ddac43ad0bb2be41bbbac04f54'
-            '039c00aba1ebc7ceac1a48f3c35f54b307fa39af10f437df8752d90c4b9f1f11')
+            'bf2a497e998f03b53c586fca8fc70c2b3f0ab5a304a8be1f16e723ef35ce9d2e')
 
 prepare() {
   cd libfprint
@@ -42,5 +42,6 @@ package() {
   meson install -C build --destdir "$pkgdir"
   # an image of this sensor is ~16 KiB, larger than spidev's default 4 KiB buffer
   install -Dm644 spidev-elanspi.conf "$pkgdir/usr/lib/modprobe.d/spidev-elanspi.conf"
-  install -Dm755 vivobook-fingerprint-setup "$pkgdir/usr/bin/vivobook-fingerprint-setup"
+  # fingerprint login for sudo / polkit / lock screen / login screen, used by the install hooks
+  install -Dm755 pam-config "$pkgdir/usr/lib/asus-vivobook-fingerprint/pam-config"
 }

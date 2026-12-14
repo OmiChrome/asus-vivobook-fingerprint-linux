@@ -1,6 +1,6 @@
 pkgbase = asus-vivobook-fingerprint
-	pkgdesc = Fingerprint login for ASUS VivoBook (ELAN7001 SPI reader, touchpad 04F3:3128): patched libfprint + setup tool
-	pkgver = 1.94.5.efsa80sc2
+	pkgdesc = Fingerprint login for ASUS VivoBook (ELAN7001 SPI reader, touchpad 04F3:3128): patched libfprint, works with KDE fingerprint settings
+	pkgver = 1.94.5.efsa80sc3
 	pkgrel = 1
 	url = https://github.com/OmiChrome/asus-vivobook-fingerprint-linux
 	install = asus-vivobook-fingerprint.install
@@ -26,10 +26,10 @@ pkgbase = asus-vivobook-fingerprint
 	source = libfprint::git+https://github.com/goodix-fp-linux-dev/libfprint.git#commit=07306bbc9256942595e31fb0f407b364ffa24d07
 	source = 0001-elanspi-efsa80sc-press-mode-calibration-and-sigfm-fixes.patch
 	source = spidev-elanspi.conf
-	source = vivobook-fingerprint-setup
+	source = pam-config
 	sha256sums = 322f140e938911f6d7bcfb4eab8cc025dad682e4c467561aac6bf678b3325e6f
-	sha256sums = 826beb5000454e47bba2bd88a8a7f5c104d17b3935bdb184348a9231f2f38440
+	sha256sums = fbb8ff5f37482b1a06f6a306503635f261cb496ff479884c618903d7e4824c72
 	sha256sums = 5d6e876bf2a18ced08beafb8652b6269ab4619ddac43ad0bb2be41bbbac04f54
-	sha256sums = 039c00aba1ebc7ceac1a48f3c35f54b307fa39af10f437df8752d90c4b9f1f11
+	sha256sums = bf2a497e998f03b53c586fca8fc70c2b3f0ab5a304a8be1f16e723ef35ce9d2e
 
 pkgname = asus-vivobook-fingerprint

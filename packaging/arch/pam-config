@@ -1,0 +1,81 @@
+#!/bin/bash
+# Turn fingerprint login on/off system-wide (run as root by the package's
+# install/remove hooks):   pam-config enable | disable | status
+#
+# Adds "fingerprint OR password" to sudo, admin pop-ups (polkit), the KDE lock
+# screen and the login screen (Plasma Login Manager / SDDM). Users without an
+# enrolled finger are not affected: pam_fprintd then returns at once and the
+# password prompt appears as before. Only lines marked with $TAG are ever removed.
+set -eu
+ETC_PAM="${ETC_PAM:-/etc/pam.d}"
+TAG="# asus-vivobook-fingerprint: next line added by the package"
+CREATED="# created by asus-vivobook-fingerprint (copy of /usr/lib/pam.d version)"
+
+copy_if_missing() {      # make an editable /etc/pam.d copy of a vendor PAM file
+  local f=$ETC_PAM/$1
+  [ -f "$f" ] && return 0
+  [ -f "/usr/lib/pam.d/$1" ] || return 1
+  { echo "$CREATED"; cat "/usr/lib/pam.d/$1"; } > "$f"
+}
+
+# insert "$TAG\n$2" before the first line matching $3 (awk regex), once
+insert_before() {
+  local f=$ETC_PAM/$1 line=$2 re=$3
+  awk -v tag="$TAG" -v line="$line" -v re="$re" '
+    !done && $0 ~ re { print tag; print line; done=1 } { print }' "$f" > "$f.new"
+  mv "$f.new" "$f"
+}
+
+# sudo / polkit: fingerprint first, password as fallback
+add_sufficient() {
+  local name=$1 opts=$2
+  copy_if_missing "$name" || return 0
+  grep -q pam_fprintd "$ETC_PAM/$name" && return 0          # already has fingerprint (ours or the distro's)
+  insert_before "$name" "auth       sufficient   pam_fprintd.so $opts" '^[[:space:]]*-?auth[[:space:]]'
+}
+
+# login screens: typed password works as usual; an EMPTY password + Enter
+# goes on to the fingerprint (the greeter can't start the reader by itself)
+add_login() {
+  local name=$1
+  copy_if_missing "$name" || return 0
+  grep -q pam_fprintd "$ETC_PAM/$name" && return 0
+  grep -qE '^auth[[:space:]]+include[[:space:]]+system-login' "$ETC_PAM/$name" || return 0
+  insert_before "$name" "auth        [success=1 new_authtok_reqd=1 default=ignore]  pam_unix.so try_first_pass likeauth nullok" \
+    '^auth[[:space:]]+include[[:space:]]+system-login'
+  insert_before "$name" "auth        sufficient  pam_fprintd.so max-tries=3 timeout=20" \
+    '^auth[[:space:]]+include[[:space:]]+system-login'
+}
+
+# KDE lock screen already uses the fingerprint on its own; keep it listening
+# while locked instead of stopping after 3 tries / 30 s
+lock_screen() {
+  local f=$ETC_PAM/kde-fingerprint
+  [ -f "$f" ] && return 0              # admin's own file (or ours already): leave it
+  copy_if_missing kde-fingerprint || return 0
+  awk -v tag="$TAG" '
+    !done && /^-?auth[[:space:]]+required[[:space:]]+pam_fprintd\.so/ {
+      print tag; sub(/pam_fprintd\.so.*/, "pam_fprintd.so max-tries=10 timeout=-1"); done=1 } { print }' "$f" > "$f.new"
+  mv "$f.new" "$f"
+}
+
+remove_ours() {
+  local f=$ETC_PAM/$1
+  [ -f "$f" ] || return 0
+  if head -1 "$f" | grep -qF "$CREATED"; then rm -f "$f"; return 0; fi
+  sed -i "/^$TAG\$/,+1d" "$f"
+}
+
+case "${1:-}" in
+  enable)
+    add_sufficient sudo     "max-tries=5 timeout=30"
+    add_sufficient polkit-1 "max-tries=5 timeout=20"
+    lock_screen
+    add_login plasmalogin
+    add_login sddm ;;
+  disable)
+    for p in sudo polkit-1 kde-fingerprint plasmalogin sddm; do remove_ours "$p"; done ;;
+  status)
+    grep -lsF "$TAG" "$ETC_PAM"/* | sed 's|.*/|fingerprint enabled by this package in: |' ;;
+  *) echo "usage: $0 enable|disable|status"; exit 1 ;;
+esac

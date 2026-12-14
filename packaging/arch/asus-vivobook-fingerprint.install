@@ -1,12 +1,36 @@
+_cfg=/usr/lib/asus-vivobook-fingerprint/pam-config
+
+_activate() {
+  # bigger SPI buffer for this sensor, applied now instead of after a reboot
+  if [ "$(cat /sys/module/spidev/parameters/bufsiz 2>/dev/null)" != 32768 ] && [ -d /sys/module/spidev ]; then
+    systemctl stop fprintd.service 2>/dev/null
+    if modprobe -r spidev 2>/dev/null && modprobe spidev; then
+      udevadm trigger --subsystem-match=spi --action=add 2>/dev/null
+    else
+      echo ">>> Reboot once so the fingerprint reader works."
+    fi
+  fi
+  systemctl try-restart fprintd.service 2>/dev/null || true
+}
+
 post_install() {
-  echo ">>> Fingerprint driver installed. To turn on fingerprint login, run (as your user):"
-  echo ">>>     vivobook-fingerprint-setup"
+  $_cfg enable
+  _activate
+  echo ">>> Fingerprint login is ready for sudo, admin pop-ups, the lock screen and the login screen."
+  echo ">>> Add your fingers: System Settings > Users > (your account) > Configure Fingerprint Authentication"
+  echo ">>> (each user adds their own). At the login screen: leave the password empty, press Enter, touch."
 }
+
 post_upgrade() {
-  echo ">>> If fingerprint matching got worse after this update, re-enroll:"
-  echo ">>>     vivobook-fingerprint-setup --enroll"
+  $_cfg enable
+  _activate
+  echo ">>> If fingers are recognised less often after this update, delete and re-add them in System Settings."
 }
+
+pre_remove() {
+  $_cfg disable
+}
+
 post_remove() {
-  echo ">>> To also undo the login settings: remove the lines marked 'vivobook-fingerprint'"
-  echo ">>> in /etc/pam.d, or reinstall this package and run: vivobook-fingerprint-setup --uninstall"
+  systemctl try-restart fprintd.service 2>/dev/null || true
 }
