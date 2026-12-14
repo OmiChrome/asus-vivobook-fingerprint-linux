@@ -10,7 +10,7 @@ mkdir -p "$ROOT/work"
 if [ ! -d "$SRC/.git" ]; then
   git clone https://github.com/goodix-fp-linux-dev/libfprint.git "$SRC"
   git -C "$SRC" checkout -q "$COMMIT"
-  git -C "$SRC" apply "$ROOT"/patches/*.patch
+  git -C "$SRC" apply "$ROOT"/packaging/arch/*.patch
 fi
 meson setup "$SRC/build" "$SRC" --buildtype=release -Ddrivers=elanspi -Dudev_rules=disabled -Ddoc=false -Dgtk-examples=false
 ninja -C "$SRC/build"

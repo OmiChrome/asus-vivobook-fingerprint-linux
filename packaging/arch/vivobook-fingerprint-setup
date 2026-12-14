@@ -1,0 +1,167 @@
+#!/bin/bash
+# vivobook-fingerprint-setup: turn on fingerprint login for the ASUS VivoBook
+# ELAN fingerprint reader (installed by the asus-vivobook-fingerprint package).
+#
+#   vivobook-fingerprint-setup              sudo / admin pop-ups / lock screen /
+#                                           touch-to-login, then enroll your finger
+#   vivobook-fingerprint-setup --enroll     only (re-)enroll your finger
+#   vivobook-fingerprint-setup --uninstall  undo everything (back to stock libfprint)
+#
+# Run as your normal user (not with sudo); it asks for your password when needed.
+set -euo pipefail
+
+PKG=asus-vivobook-fingerprint
+FINGER=right-index-finger
+TAG="# vivobook-fingerprint: next line added by vivobook-fingerprint-setup"
+ME="$(id -un)"
+
+say()  { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
+ok()   { printf '    \033[32m✔\033[0m %s\n' "$*"; }
+warn() { printf '    \033[33m!\033[0m %s\n' "$*"; }
+ask()  { local a; read -r -p "    $1 [Y/n] " a; [[ -z "$a" || "$a" =~ ^[Yy] ]]; }
+
+[ "$(id -u)" -ne 0 ] || { echo "Run as your normal user, without sudo:  vivobook-fingerprint-setup"; exit 1; }
+
+# ---------------------------------------------------------------- helpers
+# Files this tool creates in /etc/pam.d start with this marker line, so
+# --uninstall can delete exactly those (the /usr/lib/pam.d originals then apply).
+ETC_PAM="${ETC_PAM:-/etc/pam.d}"
+CREATED="# created by vivobook-fingerprint-setup (copy of /usr/lib/pam.d version)"
+
+# $ETC_PAM/$1 as an editable copy (only if it doesn't exist yet)
+pam_copy() {
+  local f=$ETC_PAM/$1
+  [ -f "$f" ] && return 0
+  [ -f "/usr/lib/pam.d/$1" ] || return 1
+  { echo "$CREATED"; cat "/usr/lib/pam.d/$1"; } | sudo tee "$f" >/dev/null
+}
+
+# fingerprint OR password: "auth sufficient pam_fprintd.so" as the first auth line
+pam_add_fprintd() {
+  local f=$ETC_PAM/$1 opts=$2
+  pam_copy "$1" || { warn "no PAM file for $1, skipped"; return; }
+  sudo sed -i "/pam_fprintd.so/d" "$f"
+  sudo sed -i "/^$TAG\$/d" "$f"
+  sudo awk -v tag="$TAG" -v line="auth       sufficient   pam_fprintd.so $opts" '
+    !done && /^[[:space:]]*-?auth[[:space:]]/ { print tag; print line; done=1 } { print }' "$f" | sudo tee "$f.new" >/dev/null
+  sudo mv "$f.new" "$f"
+}
+
+pam_undo() {
+  local f=$ETC_PAM/$1
+  [ -f "$f" ] || return 0
+  if head -1 "$f" | grep -qF "$CREATED"; then sudo rm "$f"; else sudo sed -i "/^$TAG\$/,+1d" "$f"; fi
+}
+
+enroll() {
+  say "Enroll your fingerprint ($FINGER, 30 presses)"
+  echo "    Press the finger FLAT on the sensor (top-right corner of the touchpad),"
+  echo "    hold ~1 s, lift. Move it a little each time (up/down/left/right, tip, sides)"
+  echo "    so the whole fingertip gets recorded - that is what makes it reliable later."
+  read -r -p "    Press ENTER to start... " _
+  fprintd-delete "$ME" -f "$FINGER" >/dev/null 2>&1 || true
+  local n=0
+  stdbuf -oL fprintd-enroll -f "$FINGER" 2>&1 | while read -r line; do
+    case "$line" in
+      *enroll-stage-passed*)  n=$((n + 1)); printf '\r    %2d / 30 saved                          ' "$n" ;;
+      *remove-and-retry*)     printf '\r    lifted too soon - hold ~1 s             ' ;;
+      *retry-center*|*retry-scan*) printf '\r    cover the whole sensor, press again     ' ;;
+      *enroll-completed*)     printf '\r    30 / 30 saved - done!                   \n' ;;
+      *enroll-failed*|*enroll-unknown-error*|*disconnected*)
+                              printf '\n    problem: %s\n    run "vivobook-fingerprint-setup --enroll" to try again\n' "$line" ;;
+    esac
+  done
+  if fprintd-list "$ME" 2>/dev/null | grep -q "$FINGER"; then ok "fingerprint enrolled"; else warn "enrollment not finished"; fi
+}
+
+# ---------------------------------------------------------------- uninstall
+if [ "${1:-}" = "--uninstall" ]; then
+  say "Removing fingerprint setup"
+  fprintd-delete "$ME" >/dev/null 2>&1 || true
+  for p in sudo polkit-1 kde-fingerprint plasmalogin; do pam_undo "$p"; done
+  if [ -f /etc/plasmalogin.conf.vivobook-backup ]; then
+    sudo mv /etc/plasmalogin.conf.vivobook-backup /etc/plasmalogin.conf
+  fi
+  kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart --delete 2>/dev/null || true
+  if pacman -Q $PKG >/dev/null 2>&1; then
+    # --ask 4: answer "yes" to replacing this package with the stock libfprint
+    sudo pacman -S --noconfirm --ask 4 libfprint
+  fi
+  ok "done - reboot to finish"
+  exit 0
+fi
+
+if [ "${1:-}" = "--enroll" ]; then enroll; exit 0; fi
+
+# ---------------------------------------------------------------- 1. hardware + driver
+say "Checking the fingerprint reader"
+pacman -Q $PKG >/dev/null 2>&1 || { warn "the $PKG package is not installed"; exit 1; }
+if ls /sys/bus/hid/devices/ 2>/dev/null | grep -qi "04F3:3128"; then
+  ok "ASUS VivoBook ELAN reader found (touchpad 04F3:3128)"
+elif ls /sys/bus/acpi/devices/ 2>/dev/null | grep -qE "ELAN7001|ELAN70A1"; then
+  warn "ELAN SPI fingerprint reader found, but this touchpad model was not tested."
+  warn "It may still work; if not, please open an issue with: ls /sys/bus/hid/devices/"
+else
+  warn "no ELAN SPI fingerprint reader (ELAN7001/ELAN70A1) found on this machine."
+  ask "Continue anyway?" || exit 1
+fi
+# apply the bigger SPI buffer now (otherwise it needs a reboot)
+if [ "$(cat /sys/module/spidev/parameters/bufsiz 2>/dev/null)" != 32768 ]; then
+  { sudo modprobe -r spidev && sudo modprobe spidev && sudo udevadm trigger --subsystem-match=spi --action=add; } 2>/dev/null \
+    || warn "reboot once so the driver setting takes effect"
+fi
+sudo systemctl restart fprintd 2>/dev/null || true
+
+# ---------------------------------------------------------------- 2. PAM
+say "Using the fingerprint for sudo, admin pop-ups, lock screen and login"
+pam_add_fprintd sudo     "max-tries=5 timeout=30"
+pam_add_fprintd polkit-1 "max-tries=5 timeout=20"
+# lock screen: KDE runs this fingerprint-only stack next to the password one;
+# keep listening as long as the screen is locked (default stops after 3 tries / 30 s)
+if pam_copy kde-fingerprint; then
+  sudo sed -i -E "s|^(-?auth[[:space:]]+required[[:space:]]+pam_fprintd\.so).*|\1 max-tries=10 timeout=-1|" "$ETC_PAM/kde-fingerprint"
+fi
+# login screen (after logging out): leave the password empty + Enter, then touch
+if pam_copy plasmalogin && ! grep -q pam_fprintd "$ETC_PAM/plasmalogin"; then
+  sudo awk '
+    !done && /^auth[[:space:]]+include[[:space:]]+system-login/ {
+      print "auth        [success=1 new_authtok_reqd=1 default=ignore]  pam_unix.so try_first_pass likeauth nullok"
+      print "auth        sufficient  pam_fprintd.so max-tries=3 timeout=20"; done=1 } { print }' \
+    "$ETC_PAM/plasmalogin" | sudo tee "$ETC_PAM/plasmalogin.new" >/dev/null
+  sudo mv "$ETC_PAM/plasmalogin.new" "$ETC_PAM/plasmalogin"
+fi
+ok "done - your password keeps working everywhere as a fallback"
+
+# ---------------------------------------------------------------- 3. touch-to-login
+if [ -d /usr/share/wayland-sessions ] && command -v kwriteconfig6 >/dev/null && \
+   { [ -f /usr/lib/pam.d/plasmalogin ] || [ -f /etc/plasmalogin.conf ]; }; then
+  say "Touch-to-login at startup"
+  echo "    The laptop logs you in by itself and locks the screen straight away;"
+  echo "    touching the sensor unlocks it - no typing, no Enter. Your password also"
+  echo "    works there. (KWallet stays locked until you open it with your password.)"
+  if ask "Turn on touch-to-login?"; then
+    SESSION=plasma
+    [ -f /usr/share/wayland-sessions/plasma.desktop ] || SESSION=$(basename "$(ls /usr/share/wayland-sessions/*.desktop | head -1)" .desktop)
+    sudo touch /etc/plasmalogin.conf
+    if grep -q '^\[Autologin\]' /etc/plasmalogin.conf; then
+      warn "/etc/plasmalogin.conf already has an [Autologin] section - left unchanged"
+    else
+      [ -f /etc/plasmalogin.conf.vivobook-backup ] || sudo cp /etc/plasmalogin.conf /etc/plasmalogin.conf.vivobook-backup
+      printf '\n[Autologin]\nUser=%s\nSession=%s\n' "$ME" "$SESSION" | sudo tee -a /etc/plasmalogin.conf >/dev/null
+    fi
+    kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart true
+    ok "touch-to-login on (from the next boot)"
+  else
+    ok "login screen left as it is"
+  fi
+fi
+
+# ---------------------------------------------------------------- 4. enroll
+if fprintd-list "$ME" 2>/dev/null | grep -q "$FINGER" && \
+   ! ask "A fingerprint is already saved. Enroll it again (recommended after updates)?"; then
+  ok "kept the saved fingerprint"
+else
+  enroll
+fi
+
+say "All set. Reboot, then just touch the sensor to log in."

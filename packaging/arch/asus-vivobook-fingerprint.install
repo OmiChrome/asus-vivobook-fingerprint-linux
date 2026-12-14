@@ -1,0 +1,12 @@
+post_install() {
+  echo ">>> Fingerprint driver installed. To turn on fingerprint login, run (as your user):"
+  echo ">>>     vivobook-fingerprint-setup"
+}
+post_upgrade() {
+  echo ">>> If fingerprint matching got worse after this update, re-enroll:"
+  echo ">>>     vivobook-fingerprint-setup --enroll"
+}
+post_remove() {
+  echo ">>> To also undo the login settings: remove the lines marked 'vivobook-fingerprint'"
+  echo ">>> in /etc/pam.d, or reinstall this package and run: vivobook-fingerprint-setup --uninstall"
+}
